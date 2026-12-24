@@ -1,0 +1,1424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Stack &amp; Balance</title>
+  <style>
+    /* Reset & Full-Viewport Setup */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #141625;
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      touch-action: manipulation;
+    }
+
+    /* Game Container & Responsive Canvas */
+    #game-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    /* HUD Layer */
+    #hud {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      z-index: 10;
+    }
+
+    .hud-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      width: 100%;
+    }
+
+    .score-cluster {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: absolute;
+      left: 50%;
+      top: max(14px, env(safe-area-inset-top));
+      transform: translateX(-50%);
+      text-align: center;
+    }
+
+    #score-display {
+      font-size: clamp(2.6rem, 8vw, 4.4rem);
+      font-weight: 800;
+      line-height: 1;
+      color: #ffffff;
+      text-shadow: 0 4px 18px rgba(0, 0, 0, 0.32);
+      letter-spacing: -0.03em;
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #score-display.bump {
+      transform: scale(1.22);
+    }
+
+    #combo-badge {
+      margin-top: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0;
+      transform: translateY(-6px) scale(0.9);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+    }
+
+    #combo-badge.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .best-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(15, 18, 34, 0.34);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: rgba(255, 255, 255, 0.94);
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+    }
+
+    .best-badge svg {
+      width: 15px;
+      height: 15px;
+      fill: #ffd166;
+    }
+
+    .hud-controls {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .icon-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 18, 34, 0.34);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.22);
+      border-color: rgba(255, 255, 255, 0.35);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
+    }
+
+    .icon-btn svg {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+    }
+
+    .hint-pill {
+      align-self: center;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(15, 18, 34, 0.28);
+      backdrop-filter: blur(6px);
+      color: rgba(255, 255, 255, 0.85);
+      font-size: 0.82rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      margin-bottom: 6px;
+    }
+
+    .hint-pill.visible {
+      opacity: 1;
+    }
+
+    /* Overlays (Start / Pause / Game Over) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 20;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.28s ease;
+    }
+
+    .overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .panel {
+      width: 100%;
+      max-width: 360px;
+      padding: 32px 26px 28px;
+      border-radius: 28px;
+      background: rgba(18, 22, 42, 0.62);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42);
+      text-align: center;
+      color: #ffffff;
+      transform: translateY(14px) scale(0.96);
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .overlay.active .panel {
+      transform: translateY(0) scale(1);
+    }
+
+    .title-stack {
+      font-size: clamp(2rem, 7vw, 2.7rem);
+      font-weight: 900;
+      line-height: 0.98;
+      letter-spacing: -0.03em;
+      background: linear-gradient(135deg, #ffffff 0%, #ffe6b3 55%, #ff9f87 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      text-shadow: none;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      font-size: 0.94rem;
+      color: rgba(255, 255, 255, 0.78);
+      line-height: 1.45;
+      margin-bottom: 24px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      padding: 12px 8px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .stat-label {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: rgba(255, 255, 255, 0.62);
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .stat-value.accent {
+      color: #ffd166;
+    }
+
+    .primary-btn {
+      width: 100%;
+      padding: 15px 24px;
+      border: none;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #ff7e5f 0%, #feb47b 100%);
+      color: #1c1317;
+      font-size: 1.05rem;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 10px 26px rgba(255, 126, 95, 0.42);
+      transition: transform 0.12s ease, box-shadow 0.18s ease, filter 0.18s ease;
+    }
+
+    .primary-btn:hover {
+      filter: brightness(1.06);
+      box-shadow: 0 14px 30px rgba(255, 126, 95, 0.54);
+    }
+
+    .primary-btn:active {
+      transform: scale(0.96);
+    }
+
+    .secondary-btn {
+      width: 100%;
+      margin-top: 10px;
+      padding: 12px 20px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-size: 0.92rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: background 0.16s ease, transform 0.12s ease;
+    }
+
+    .secondary-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .secondary-btn:active {
+      transform: scale(0.97);
+    }
+
+    @media (max-width: 480px) {
+      .best-badge {
+        padding: 7px 11px;
+        font-size: 0.78rem;
+      }
+      .icon-btn {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+      }
+      .panel {
+        padding: 26px 20px 22px;
+        border-radius: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <!-- Main 2D Game Canvas -->
+    <canvas id="gameCanvas" aria-label="Stack & Balance Game Canvas"></canvas>
+
+    <!-- Minimal Zero-Clutter HUD -->
+    <div id="hud">
+      <div class="hud-top">
+        <div class="best-badge" title="Best Score">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14l-5-4.87 7.1-1.01L12 2z"/>
+          </svg>
+          <span>BEST <span id="best-hud">0</span></span>
+        </div>
+
+        <div class="score-cluster">
+          <div id="score-display">0</div>
+          <div id="combo-badge">PERFECT x2</div>
+        </div>
+
+        <div class="hud-controls">
+          <button id="mute-btn" class="icon-btn" type="button" aria-label="Toggle Sound" title="Sound">
+            <svg id="icon-sound-on" viewBox="0 0 24 24">
+              <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+            </svg>
+            <svg id="icon-sound-off" viewBox="0 0 24 24" style="display:none;">
+              <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+            </svg>
+          </button>
+
+          <button id="pause-btn" class="icon-btn" type="button" aria-label="Pause or Resume Game" title="Pause" style="display:none;">
+            <svg id="icon-pause" viewBox="0 0 24 24">
+              <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+            </svg>
+            <svg id="icon-play" viewBox="0 0 24 24" style="display:none;">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="tap-hint" class="hint-pill">Tap, click, or press Space to drop</div>
+    </div>
+
+    <!-- Start Screen Overlay -->
+    <div id="start-overlay" class="overlay active" role="dialog" aria-modal="true">
+      <div class="panel">
+        <h1 class="title-stack">STACK &amp;<br />BALANCE</h1>
+        <p class="subtitle">Drop moving blocks with precision. Chain perfect stacks to grow your tower higher!</p>
+        <button id="start-btn" class="primary-btn" type="button">Play</button>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-overlay" class="overlay" role="dialog" aria-modal="true">
+      <div class="panel">
+        <h2 class="title-stack" style="font-size:2rem; margin-bottom:16px;">PAUSED</h2>
+        <button id="resume-btn" class="primary-btn" type="button">Resume</button>
+        <button id="restart-from-pause-btn" class="secondary-btn" type="button">Restart</button>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameover-overlay" class="overlay" role="dialog" aria-modal="true">
+      <div class="panel">
+        <h2 class="title-stack" style="font-size:2.1rem; margin-bottom:18px;">TOWER COMPLETE</h2>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">Score</div>
+            <div id="final-score" class="stat-value">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Best</div>
+            <div id="final-best" class="stat-value accent">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Max Combo</div>
+            <div id="final-combo" class="stat-value">0</div>
+          </div>
+        </div>
+        <button id="play-again-btn" class="primary-btn" type="button">Play Again</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. YouTube Playables Mock Wrapper (window.YTBridge)
+     * -------------------------------------------------------------------------
+     * Clean lifecycle wrapper so the game runs identically in any browser
+     * and can be wired directly to the official YouTube Playables SDK later.
+     * =========================================================================
+     */
+    (function initYTBridge() {
+      const listeners = {
+        pause: [],
+        resume: [],
+        audioChange: []
+      };
+
+      let audioEnabled = true;
+
+      window.YTBridge = {
+        /** Called once the game assets and canvas are initialized and ready. */
+        gameReady() {
+          // Hook for ytgame.game.gameReady()
+        },
+
+        /** Called when score changes or at end of run. */
+        sendScore(score) {
+          // Hook for ytgame.engagement.sendScore({ value: Number(score) })
+          void score;
+        },
+
+        /** Returns whether host allows audio playback. */
+        isAudioEnabled() {
+          return audioEnabled;
+        },
+
+        /** Optional local toggle helper synced with host state. */
+        setAudioEnabled(enabled) {
+          audioEnabled = Boolean(enabled);
+          listeners.audioChange.forEach((cb) => {
+            try { cb(audioEnabled); } catch (_) {}
+          });
+        },
+
+        /** Register callback for host pause events. */
+        onPause(callback) {
+          if (typeof callback === 'function') listeners.pause.push(callback);
+        },
+
+        /** Register callback for host resume events. */
+        onResume(callback) {
+          if (typeof callback === 'function') listeners.resume.push(callback);
+        },
+
+        /** Trigger host pause internally (e.g., tab hidden). */
+        triggerPause() {
+          listeners.pause.forEach((cb) => {
+            try { cb(); } catch (_) {}
+          });
+        },
+
+        /** Trigger host resume internally. */
+        triggerResume() {
+          listeners.resume.forEach((cb) => {
+            try { cb(); } catch (_) {}
+          });
+        }
+      };
+    })();
+
+    /**
+     * =========================================================================
+     * 2. Procedural Web Audio Synthesizer (Zero External Assets)
+     * =========================================================================
+     */
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      /** Lazily initialize/resume AudioContext on first user gesture. */
+      unlock() {
+        if (!window.YTBridge.isAudioEnabled()) return;
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      setMuted(muted) {
+        this.muted = Boolean(muted);
+        window.YTBridge.setAudioEnabled(!this.muted);
+      }
+
+      canPlay() {
+        return !this.muted && window.YTBridge.isAudioEnabled() && this.ctx && this.ctx.state === 'running';
+      }
+
+      /** Clean woody/percussive thud when a sliced block lands. */
+      playDrop(level) {
+        if (!this.canPlay()) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        const baseFreq = Math.min(340, 150 + level * 5);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.45, now + 0.09);
+
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.12);
+      }
+
+      /** Harmonic ascending chime scaled by current perfect combo streak. */
+      playPerfect(combo) {
+        if (!this.canPlay()) return;
+        const now = this.ctx.currentTime;
+        const scale = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00];
+        const root = scale[Math.min(combo - 1, scale.length - 1)] || 523.25;
+        const notes = [root, root * 1.25, root * 1.5];
+
+        notes.forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          const start = now + i * 0.032;
+
+          osc.type = i === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(freq, start);
+
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.linearRampToValueAtTime(0.14 / (i + 1), start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.36);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.38);
+        });
+      }
+
+      /** Subtle soft whoosh for falling off-cuts or miss. */
+      playMiss() {
+        if (!this.canPlay()) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(62, now + 0.42);
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(650, now);
+        filter.frequency.exponentialRampToValueAtTime(140, now + 0.42);
+
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.46);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 3. Color & Sky Palette Utilities
+     * =========================================================================
+     */
+    const SKY_PALETTES = [
+      { top: [34, 30, 68],   mid: [110, 58, 102],  bot: [242, 138, 104] }, // Warm Sunset Dusk
+      { top: [19, 28, 62],   mid: [48, 72, 128],   bot: [120, 148, 198] }, // Deep Indigo Twilight
+      { top: [10, 38, 56],   mid: [22, 102, 118],  bot: [106, 212, 194] }, // Aurora Teal
+      { top: [36, 22, 62],   mid: [126, 48, 114],  bot: [255, 168, 112] }, // Cosmic Magenta Sunrise
+      { top: [16, 44, 74],   mid: [62, 122, 168],  bot: [248, 212, 152] }  // Golden Morning Sky
+    ];
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function lerpRGB(c1, c2, t) {
+      return `rgb(${Math.round(lerp(c1[0], c2[0], t))}, ${Math.round(lerp(c1[1], c2[1], t))}, ${Math.round(lerp(c1[2], c2[2], t))})`;
+    }
+
+    function hslColor(hue, sat, light, alpha = 1) {
+      return alpha === 1
+        ? `hsl(${hue % 360}, ${sat}%, ${light}%)`
+        : `hsla(${hue % 360}, ${sat}%, ${light}%, ${alpha})`;
+    }
+
+    /**
+     * =========================================================================
+     * 4. Main Game Engine (Stack & Balance)
+     * =========================================================================
+     */
+    const STORAGE_KEY_BEST = 'stack_balance_best_v1';
+    const GAME_STATE = {
+      START: 'start',
+      PLAYING: 'playing',
+      PAUSED: 'paused',
+      GAMEOVER: 'gameover'
+    };
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const sound = new SoundEngine();
+
+    // DOM Elements
+    const scoreDisplay = document.getElementById('score-display');
+    const bestHud = document.getElementById('best-hud');
+    const comboBadge = document.getElementById('combo-badge');
+    const tapHint = document.getElementById('tap-hint');
+    const muteBtn = document.getElementById('mute-btn');
+    const iconSoundOn = document.getElementById('icon-sound-on');
+    const iconSoundOff = document.getElementById('icon-sound-off');
+    const pauseBtn = document.getElementById('pause-btn');
+    const iconPause = document.getElementById('icon-pause');
+    const iconPlay = document.getElementById('icon-play');
+
+    const startOverlay = document.getElementById('start-overlay');
+    const pauseOverlay = document.getElementById('pause-overlay');
+    const gameoverOverlay = document.getElementById('gameover-overlay');
+    const startBtn = document.getElementById('start-btn');
+    const resumeBtn = document.getElementById('resume-btn');
+    const restartFromPauseBtn = document.getElementById('restart-from-pause-btn');
+    const playAgainBtn = document.getElementById('play-again-btn');
+    const finalScoreEl = document.getElementById('final-score');
+    const finalBestEl = document.getElementById('final-best');
+    const finalComboEl = document.getElementById('final-combo');
+
+    // Viewport & Logical Units
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    // Tunable Game Constants (responsive to viewport width)
+    const BLOCK_HEIGHT = 28;
+    const PERFECT_TOLERANCE = 6;   // Pixels within which snap occurs
+    const COMBO_GROW_THRESHOLD = 3; // Consecutive perfects required to expand block
+    const COMBO_GROW_AMOUNT = 10;   // Pixels regained on bonus expansion
+    const MAX_DEBRIS = 24;          // Memory cap for falling sliced pieces
+    const MAX_PARTICLES = 60;       // Memory cap for sparkle particles
+
+    // Game State Variables
+    let state = GAME_STATE.START;
+    let bestScore = loadBestScore();
+    let score = 0;
+    let combo = 0;
+    let maxCombo = 0;
+    let baseWidth = 220;
+    let baseHue = 22;
+
+    let tower = [];         // Stacked blocks { x, y, width, height, hue }
+    let activeBlock = null; // Moving block { x, y, width, height, hue, dir, speed }
+    let debris = [];        // Falling cut-off slices
+    let rings = [];         // Expanding "PERFECT!" rings
+    let floatingTexts = []; // "+PERFECT!" popups
+    let particles = [];     // Subtle celebration sparkles
+    let stars = [];         // Soft twinkling background stars
+
+    // Camera (smooth vertical pan & zoom-out on game over)
+    let camY = 0;
+    let targetCamY = 0;
+    let camZoom = 1;
+    let targetCamZoom = 1;
+    let shakeTime = 0;
+    let shakeMag = 0;
+    let flashAlpha = 0;
+
+    let lastTime = 0;
+    let demoTime = 0;
+
+    bestHud.textContent = String(bestScore);
+
+    function loadBestScore() {
+      try {
+        const val = parseInt(localStorage.getItem(STORAGE_KEY_BEST), 10);
+        return Number.isFinite(val) && val > 0 ? val : 0;
+      } catch (_) {
+        return 0;
+      }
+    }
+
+    function saveBestScore(val) {
+      try {
+        localStorage.setItem(STORAGE_KEY_BEST, String(val));
+      } catch (_) {}
+    }
+
+    /** Resize canvas cleanly while keeping aspect sharp on HiDPI screens. */
+    function resize() {
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = Math.round(viewW * dpr);
+      canvas.height = Math.round(viewH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Adapt base block width nicely across narrow phones and wide desktops
+      baseWidth = Math.max(150, Math.min(240, viewW * 0.42));
+
+      if (stars.length === 0) {
+        initStars();
+      }
+      if (state === GAME_STATE.START) {
+        buildPreviewTower();
+      }
+    }
+
+    function initStars() {
+      stars = [];
+      for (let i = 0; i < 42; i++) {
+        stars.push({
+          x: Math.random(),
+          y: Math.random() * 0.72,
+          r: 0.8 + Math.random() * 1.7,
+          phase: Math.random() * Math.PI * 2,
+          speed: 0.8 + Math.random() * 1.8
+        });
+      }
+    }
+
+    /** Build an attractive animated tower preview for the Start screen. */
+    function buildPreviewTower() {
+      tower = [];
+      debris = [];
+      rings = [];
+      floatingTexts = [];
+      particles = [];
+      baseHue = 18 + Math.random() * 20;
+
+      const previewLevels = 8;
+      let w = baseWidth;
+      let x = -w / 2;
+      for (let i = 0; i < previewLevels; i++) {
+        tower.push({
+          x,
+          y: -i * BLOCK_HEIGHT,
+          width: w,
+          height: BLOCK_HEIGHT,
+          hue: baseHue + i * 11
+        });
+        const trim = i > 0 ? (i % 2 === 0 ? 8 : 6) : 0;
+        w = Math.max(80, w - trim);
+        x = -w / 2 + Math.sin(i * 1.2) * 3;
+      }
+
+      activeBlock = {
+        x: -w / 2,
+        y: -previewLevels * BLOCK_HEIGHT,
+        width: w,
+        height: BLOCK_HEIGHT,
+        hue: baseHue + previewLevels * 11,
+        dir: 1,
+        speed: 135
+      };
+
+      camY = 40;
+      targetCamY = 40;
+      camZoom = 1;
+      targetCamZoom = 1;
+    }
+
+    /** Reset all state variables and start a fresh playable run. */
+    function startGame() {
+      sound.unlock();
+      state = GAME_STATE.PLAYING;
+      score = 0;
+      combo = 0;
+      maxCombo = 0;
+      baseHue = Math.floor(Math.random() * 360);
+
+      tower = [];
+      debris = [];
+      rings = [];
+      floatingTexts = [];
+      particles = [];
+      flashAlpha = 0;
+      shakeTime = 0;
+
+      // Foundation base block centered at logical x = 0
+      tower.push({
+        x: -baseWidth / 2,
+        y: 0,
+        width: baseWidth,
+        height: BLOCK_HEIGHT,
+        hue: baseHue
+      });
+
+      spawnNextBlock();
+
+      camY = 0;
+      targetCamY = 0;
+      camZoom = 1;
+      targetCamZoom = 1;
+
+      updateHUD();
+      tapHint.classList.add('visible');
+      pauseBtn.style.display = 'inline-flex';
+      iconPause.style.display = 'block';
+      iconPlay.style.display = 'none';
+
+      startOverlay.classList.remove('active');
+      pauseOverlay.classList.remove('active');
+      gameoverOverlay.classList.remove('active');
+    }
+
+    /** Spawn the next sliding block above the top of the tower. */
+    function spawnNextBlock() {
+      const top = tower[tower.length - 1];
+      const nextLevel = tower.length;
+      const travelMargin = Math.max(120, Math.min(260, viewW * 0.42));
+      const fromLeft = nextLevel % 2 === 1;
+      const speed = Math.min(460, 175 + nextLevel * 8.5);
+
+      activeBlock = {
+        x: fromLeft ? -travelMargin - top.width * 0.3 : travelMargin - top.width * 0.7,
+        y: top.y - BLOCK_HEIGHT,
+        width: top.width,
+        height: BLOCK_HEIGHT,
+        hue: baseHue + nextLevel * 9,
+        dir: fromLeft ? 1 : -1,
+        speed
+      };
+    }
+
+    /** Drop the currently sliding block and evaluate alignment/slicing/miss. */
+    function dropBlock() {
+      if (state !== GAME_STATE.PLAYING || !activeBlock) return;
+      sound.unlock();
+      tapHint.classList.remove('visible');
+
+      const top = tower[tower.length - 1];
+      const moving = activeBlock;
+      const delta = moving.x - top.x;
+      const absDelta = Math.abs(delta);
+
+      // 1. Complete Miss -> Game Over
+      if (absDelta >= top.width) {
+        sound.playMiss();
+        addDebris(moving.x, moving.y, moving.width, moving.height, moving.hue, moving.dir * 60, -40);
+        activeBlock = null;
+        triggerGameOver();
+        return;
+      }
+
+      // 2. Near-Perfect Snap
+      if (absDelta <= PERFECT_TOLERANCE) {
+        combo += 1;
+        if (combo > maxCombo) maxCombo = combo;
+        sound.playPerfect(combo);
+
+        let snappedWidth = top.width;
+        let snappedX = top.x;
+
+        // Reward streak: slightly expand block width after consecutive perfects
+        if (combo >= COMBO_GROW_THRESHOLD && snappedWidth < baseWidth) {
+          const grow = Math.min(COMBO_GROW_AMOUNT, baseWidth - snappedWidth);
+          snappedWidth += grow;
+          snappedX -= grow / 2;
+        }
+
+        tower.push({
+          x: snappedX,
+          y: moving.y,
+          width: snappedWidth,
+          height: moving.height,
+          hue: moving.hue
+        });
+
+        // Visual feedback: flash, expanding ring, sparkles, floating text
+        flashAlpha = 0.24;
+        rings.push({
+          x: snappedX + snappedWidth / 2,
+          y: moving.y + moving.height / 2,
+          w: snappedWidth,
+          h: moving.height,
+          life: 0,
+          maxLife: 0.45,
+          hue: moving.hue
+        });
+
+        spawnSparkles(snappedX + snappedWidth / 2, moving.y + moving.height, snappedWidth, moving.hue);
+        floatingTexts.push({
+          x: snappedX + snappedWidth / 2,
+          y: moving.y - 12,
+          text: combo >= COMBO_GROW_THRESHOLD ? `PERFECT! +SIZE` : 'PERFECT!',
+          life: 0,
+          maxLife: 0.78
+        });
+
+        score += 1;
+        updateHUD(true);
+        advanceCamera();
+        spawnNextBlock();
+        return;
+      }
+
+      // 3. Partial Alignment -> Slice overhanging piece
+      combo = 0;
+      sound.playDrop(tower.length);
+
+      const overlapX = Math.max(moving.x, top.x);
+      const overlapRight = Math.min(moving.x + moving.width, top.x + top.width);
+      const overlapWidth = overlapRight - overlapX;
+
+      tower.push({
+        x: overlapX,
+        y: moving.y,
+        width: overlapWidth,
+        height: moving.height,
+        hue: moving.hue
+      });
+
+      // Determine sliced overhang geometry
+      if (delta > 0) {
+        // Overhanging right side
+        addDebris(overlapRight, moving.y, delta, moving.height, moving.hue, 90, -35);
+      } else {
+        // Overhanging left side
+        addDebris(moving.x, moving.y, absDelta, moving.height, moving.hue, -90, -35);
+      }
+
+      shakeTime = 0.09;
+      shakeMag = 3.5;
+
+      score += 1;
+      updateHUD(true);
+      advanceCamera();
+      spawnNextBlock();
+    }
+
+    function addDebris(x, y, width, height, hue, vx, vy) {
+      debris.push({
+        x, y, width, height, hue,
+        vx, vy,
+        angle: 0,
+        vAngle: (vx >= 0 ? 1 : -1) * (1.8 + Math.random() * 1.6),
+        alpha: 1
+      });
+      if (debris.length > MAX_DEBRIS) {
+        debris.shift();
+      }
+    }
+
+    function spawnSparkles(cx, cy, width, hue) {
+      for (let i = 0; i < 12; i++) {
+        const angle = -Math.PI + Math.random() * Math.PI;
+        const speed = 70 + Math.random() * 150;
+        particles.push({
+          x: cx + (Math.random() - 0.5) * width * 0.9,
+          y: cy - Math.random() * 6,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 40,
+          size: 2.5 + Math.random() * 3.5,
+          hue: hue + (Math.random() - 0.5) * 40,
+          life: 0,
+          maxLife: 0.48 + Math.random() * 0.25
+        });
+      }
+      if (particles.length > MAX_PARTICLES) {
+        particles.splice(0, particles.length - MAX_PARTICLES);
+      }
+    }
+
+    function advanceCamera() {
+      const towerHeight = tower.length * BLOCK_HEIGHT;
+      const desiredOffset = Math.max(0, towerHeight - viewH * 0.26);
+      targetCamY = desiredOffset;
+    }
+
+    function triggerGameOver() {
+      state = GAME_STATE.GAMEOVER;
+      pauseBtn.style.display = 'none';
+      tapHint.classList.remove('visible');
+
+      if (score > bestScore) {
+        bestScore = score;
+        saveBestScore(bestScore);
+      }
+
+      window.YTBridge.sendScore(score);
+
+      // Smooth camera zoom-out to frame the entire built tower
+      const totalTowerHeight = Math.max(BLOCK_HEIGHT * 6, tower.length * BLOCK_HEIGHT + 120);
+      const fitZoom = Math.min(1, (viewH * 0.72) / totalTowerHeight);
+      targetCamZoom = Math.max(0.28, fitZoom);
+      targetCamY = (tower.length * BLOCK_HEIGHT) * 0.42;
+
+      finalScoreEl.textContent = String(score);
+      finalBestEl.textContent = String(bestScore);
+      finalComboEl.textContent = String(maxCombo);
+      bestHud.textContent = String(bestScore);
+
+      // Show overlay after a brief dramatic beat
+      setTimeout(() => {
+        if (state === GAME_STATE.GAMEOVER) {
+          gameoverOverlay.classList.add('active');
+        }
+      }, 420);
+    }
+
+    function togglePause() {
+      if (state === GAME_STATE.PLAYING) {
+        state = GAME_STATE.PAUSED;
+        iconPause.style.display = 'none';
+        iconPlay.style.display = 'block';
+        pauseOverlay.classList.add('active');
+      } else if (state === GAME_STATE.PAUSED) {
+        state = GAME_STATE.PLAYING;
+        iconPause.style.display = 'block';
+        iconPlay.style.display = 'none';
+        pauseOverlay.classList.remove('active');
+        lastTime = performance.now();
+      }
+    }
+
+    function updateHUD(bump = false) {
+      scoreDisplay.textContent = String(score);
+      bestHud.textContent = String(Math.max(bestScore, score));
+
+      if (bump) {
+        scoreDisplay.classList.remove('bump');
+        void scoreDisplay.offsetWidth; // Force reflow for crisp re-trigger
+        scoreDisplay.classList.add('bump');
+        setTimeout(() => scoreDisplay.classList.remove('bump'), 140);
+      }
+
+      if (combo >= 2 && state === GAME_STATE.PLAYING) {
+        comboBadge.textContent = `PERFECT x${combo}`;
+        comboBadge.classList.add('visible');
+      } else {
+        comboBadge.classList.remove('visible');
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 5. Update Loop (Fixed-Clamped Delta Time)
+     * =========================================================================
+     */
+    function update(dt) {
+      demoTime += dt;
+
+      // Smooth camera interpolation
+      const camEase = 1 - Math.exp(-7 * dt);
+      camY = lerp(camY, targetCamY, camEase);
+      camZoom = lerp(camZoom, targetCamZoom, 1 - Math.exp(-4.5 * dt));
+
+      if (flashAlpha > 0) {
+        flashAlpha = Math.max(0, flashAlpha - dt * 1.1);
+      }
+      if (shakeTime > 0) {
+        shakeTime = Math.max(0, shakeTime - dt);
+      }
+
+      // Gently animate moving block in START preview or active PLAYING state
+      if ((state === GAME_STATE.PLAYING || state === GAME_STATE.START) && activeBlock) {
+        const travelBound = Math.max(120, Math.min(260, viewW * 0.42));
+        activeBlock.x += activeBlock.dir * activeBlock.speed * dt;
+
+        if (activeBlock.x + activeBlock.width > travelBound) {
+          activeBlock.x = travelBound - activeBlock.width;
+          activeBlock.dir = -1;
+        } else if (activeBlock.x < -travelBound) {
+          activeBlock.x = -travelBound;
+          activeBlock.dir = 1;
+        }
+      }
+
+      // Update falling sliced debris (gravity + rotation + fade/recycle)
+      for (let i = debris.length - 1; i >= 0; i--) {
+        const d = debris[i];
+        d.vy += 980 * dt;
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.angle += d.vAngle * dt;
+        if (d.y > 500) {
+          d.alpha -= dt * 1.8;
+        }
+        if (d.alpha <= 0 || d.y > 1600) {
+          debris.splice(i, 1);
+        }
+      }
+
+      // Update expanding PERFECT rings
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const r = rings[i];
+        r.life += dt;
+        if (r.life >= r.maxLife) rings.splice(i, 1);
+      }
+
+      // Update floating popups
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const t = floatingTexts[i];
+        t.life += dt;
+        t.y -= 48 * dt;
+        if (t.life >= t.maxLife) floatingTexts.splice(i, 1);
+      }
+
+      // Update sparkle particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life += dt;
+        p.vy += 420 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.life >= p.maxLife) particles.splice(i, 1);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 6. Rendering Pipeline (Gradient Sky, Stylized 3D-Shaded Blocks)
+     * =========================================================================
+     */
+    function drawBackground() {
+      // Shift sky palette smoothly every ~10 levels
+      const progress = (score / 10) % SKY_PALETTES.length;
+      const i0 = Math.floor(progress);
+      const i1 = (i0 + 1) % SKY_PALETTES.length;
+      const t = progress - i0;
+
+      const p0 = SKY_PALETTES[i0];
+      const p1 = SKY_PALETTES[i1];
+
+      const grad = ctx.createLinearGradient(0, 0, 0, viewH);
+      grad.addColorStop(0, lerpRGB(p0.top, p1.top, t));
+      grad.addColorStop(0.55, lerpRGB(p0.mid, p1.mid, t));
+      grad.addColorStop(1, lerpRGB(p0.bot, p1.bot, t));
+
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      // Subtle twinkling stars in upper sky
+      for (let i = 0; i < stars.length; i++) {
+        const s = stars[i];
+        const alpha = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(demoTime * s.speed + s.phase));
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(s.x * viewW, s.y * viewH, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    /** Draws a crisp stylized 3D-beveled block with top sheen and depth lip. */
+    function drawBlock(x, y, w, h, hue, isBase = false) {
+      const topBevel = 7;
+      const radius = 3;
+
+      // Soft bottom drop shadow
+      if (!isBase) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.20)';
+        ctx.fillRect(x + 2, y + h - 1, w - 4, 4);
+      }
+
+      // Main front face gradient
+      const faceGrad = ctx.createLinearGradient(x, y, x, y + h);
+      faceGrad.addColorStop(0, hslColor(hue, 78, 60));
+      faceGrad.addColorStop(1, hslColor(hue, 72, 44));
+      ctx.fillStyle = faceGrad;
+      roundRect(ctx, x, y, w, h, radius);
+      ctx.fill();
+
+      // Stylized 3D top bevel/highlight face
+      const topGrad = ctx.createLinearGradient(x, y, x + w, y);
+      topGrad.addColorStop(0, hslColor(hue, 84, 74));
+      topGrad.addColorStop(0.5, hslColor(hue, 88, 82));
+      topGrad.addColorStop(1, hslColor(hue, 80, 68));
+      ctx.fillStyle = topGrad;
+      ctx.fillRect(x + 1, y, w - 2, topBevel);
+
+      // Right-side shading edge for crisp depth
+      ctx.fillStyle = hslColor(hue, 68, 34, 0.55);
+      ctx.fillRect(x + w - 5, y + topBevel, 5, h - topBevel - 1);
+
+      // Subtle top gloss line
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+      ctx.fillRect(x + 2, y + 1, w - 4, 2);
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + w - radius, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+      ctx.lineTo(x + w, y + h - radius);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+      ctx.lineTo(x + radius, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    function render() {
+      drawBackground();
+
+      const originX = viewW / 2;
+      const originY = viewH * 0.72;
+
+      let sx = 0, sy = 0;
+      if (shakeTime > 0) {
+        sx = (Math.random() - 0.5) * shakeMag * 2;
+        sy = (Math.random() - 0.5) * shakeMag * 2;
+      }
+
+      ctx.save();
+      ctx.translate(originX + sx, originY + sy);
+      ctx.scale(camZoom, camZoom);
+      ctx.translate(0, camY);
+
+      // Ground pedestal below base block
+      if (tower.length > 0) {
+        const base = tower[0];
+        const pedGrad = ctx.createLinearGradient(0, base.y + base.height, 0, base.y + 420);
+        pedGrad.addColorStop(0, hslColor(base.hue, 60, 26, 0.9));
+        pedGrad.addColorStop(1, 'rgba(10, 12, 24, 0.0)');
+        ctx.fillStyle = pedGrad;
+        ctx.fillRect(base.x, base.y + base.height, base.width, 420);
+      }
+
+      // Draw stacked tower blocks
+      for (let i = 0; i < tower.length; i++) {
+        const b = tower[i];
+        drawBlock(b.x, b.y, b.width, b.height, b.hue, i === 0);
+      }
+
+      // Draw expanding PERFECT rings
+      for (let i = 0; i < rings.length; i++) {
+        const r = rings[i];
+        const p = r.life / r.maxLife;
+        const pad = p * 38;
+        ctx.save();
+        ctx.strokeStyle = hslColor(r.hue, 95, 86, 1 - p);
+        ctx.lineWidth = Math.max(1, 5 * (1 - p));
+        roundRect(ctx, r.x - r.w / 2 - pad, r.y - r.h / 2 - pad * 0.5, r.w + pad * 2, r.h + pad, 6);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw moving active block
+      if (activeBlock) {
+        drawBlock(activeBlock.x, activeBlock.y, activeBlock.width, activeBlock.height, activeBlock.hue);
+      }
+
+      // Draw falling cut-off debris
+      for (let i = 0; i < debris.length; i++) {
+        const d = debris[i];
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, d.alpha);
+        ctx.translate(d.x + d.width / 2, d.y + d.height / 2);
+        ctx.rotate(d.angle);
+        drawBlock(-d.width / 2, -d.height / 2, d.width, d.height, d.hue);
+        ctx.restore();
+      }
+
+      // Draw celebration sparkle particles
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        const alpha = 1 - p.life / p.maxLife;
+        ctx.fillStyle = hslColor(p.hue, 95, 80, alpha);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Draw floating PERFECT callouts
+      for (let i = 0; i < floatingTexts.length; i++) {
+        const t = floatingTexts[i];
+        const alpha = 1 - t.life / t.maxLife;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = '800 18px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = 'rgba(0,0,0,0.35)';
+        ctx.shadowBlur = 8;
+        ctx.fillText(t.text, t.x, t.y);
+        ctx.restore();
+      }
+
+      ctx.restore();
+
+      // Subtle screen flash on PERFECT snap
+      if (flashAlpha > 0) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha.toFixed(3)})`;
+        ctx.fillRect(0, 0, viewW, viewH);
+      }
+    }
+
+    function gameLoop(now) {
+      const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+      lastTime = now;
+
+      if (state !== GAME_STATE.PAUSED) {
+        update(dt);
+      }
+      render();
+      requestAnimationFrame(gameLoop);
+    }
+
+    /**
+     * =========================================================================
+     * 7. Input Handling (Touch, Mouse, Keyboard, Host Visibility)
+     * =========================================================================
+     */
+    function handleCanvasAction(e) {
+      if (e.target !== canvas) return;
+      if (state === GAME_STATE.PLAYING) {
+        e.preventDefault();
+        dropBlock();
+      }
+    }
+
+    canvas.addEventListener('pointerdown', handleCanvasAction);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'Enter') {
+        if (state === GAME_STATE.PLAYING) {
+          e.preventDefault();
+          dropBlock();
+        } else if (state === GAME_STATE.START && e.code === 'Space') {
+          e.preventDefault();
+          startGame();
+        } else if (state === GAME_STATE.GAMEOVER && e.code === 'Space') {
+          e.preventDefault();
+          startGame();
+        }
+      } else if (e.code === 'KeyP' || e.code === 'Escape') {
+        if (state === GAME_STATE.PLAYING || state === GAME_STATE.PAUSED) {
+          togglePause();
+        }
+      }
+    });
+
+    startBtn.addEventListener('click', startGame);
+    playAgainBtn.addEventListener('click', startGame);
+    pauseBtn.addEventListener('click', togglePause);
+    resumeBtn.addEventListener('click', togglePause);
+    restartFromPauseBtn.addEventListener('click', startGame);
+
+    muteBtn.addEventListener('click', () => {
+      sound.unlock();
+      const nextMuted = !sound.muted;
+      sound.setMuted(nextMuted);
+      iconSoundOn.style.display = nextMuted ? 'none' : 'block';
+      iconSoundOff.style.display = nextMuted ? 'block' : 'none';
+    });
+
+    // Auto-pause when tab/app goes into background (YouTube Playables friendly)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && state === GAME_STATE.PLAYING) {
+        window.YTBridge.triggerPause();
+      }
+    });
+
+    window.YTBridge.onPause(() => {
+      if (state === GAME_STATE.PLAYING) togglePause();
+    });
+
+    window.addEventListener('resize', resize);
+
+    // Boot Sequence
+    window.addEventListener('load', () => {
+      resize();
+      buildPreviewTower();
+      lastTime = performance.now();
+      window.YTBridge.gameReady();
+      requestAnimationFrame(gameLoop);
+    });
+  </script>
+</body>
+</html>
